@@ -16,6 +16,7 @@ import ProjectSidebar from './components/ProjectSidebar';
 import Toolbox from './components/Toolbox';
 import NodeDetailsSidebar from './components/NodeDetailsSidebar';
 import ActionNode from './components/ActionNode';
+import RunModal from './components/RunModal';
 
 const nodeTypes = {
   actionNode: ActionNode
@@ -59,8 +60,17 @@ function App() {
   const [selectedElement, setSelectedElement] = useState(null);
   const [notification, setNotification] = useState(null);
 
+  const [isRunModalOpen, setIsRunModalOpen] = useState(false);
+  const [activeRuns, setActiveRuns] = useState([]);
+  const [watchedLogId, setWatchedLogId] = useState(null);
+
   const reactFlowWrapper = useRef(null);
   const [reactFlowInstance, setReactFlowInstance] = useState(null);
+  
+  const watchedLogIdRef = useRef(null);
+  useEffect(() => {
+    watchedLogIdRef.current = watchedLogId;
+  }, [watchedLogId]);
 
   // 1. Kết nối SocketIO lắng nghe tiến trình chạy kịch bản (Hiệu ứng phát sáng)
   useEffect(() => {
@@ -71,8 +81,14 @@ function App() {
     });
 
     socket.on('flow_execution_status', (data) => {
-      // data: { id: element_id, is_node: bool, status: 'active'/'success'/'failed'/'inactive', message: '...' }
-      const { id, is_node, status } = data;
+      // data: { id: element_id, is_node: bool, status: 'active'/'success'/'failed'/'inactive', message: '...', log_id: log_id }
+      const { id, is_node, status, log_id } = data;
+      
+      // Chỉ cho hiển thị phát sáng nếu sự kiện khớp với luồng đang được quan sát
+      if (watchedLogIdRef.current && log_id && log_id !== watchedLogIdRef.current) {
+        return;
+      }
+
       const targetId = id.toString();
 
       if (is_node) {
@@ -406,9 +422,10 @@ function App() {
     }
   };
 
-  // 5. Kích hoạt chạy kịch bản gửi trực tiếp từ UI xuống nhân Automation
-  const handleRunAutomation = async () => {
+  // 5. Kích hoạt chạy kịch bản gửi trực tiếp từ UI xuống nhân Automation (đa luồng & profiles)
+  const handleRunAutomation = async (threads = 1, profileIds = []) => {
     if (!activeProject) return;
+    setIsRunModalOpen(false);
     
     // Tự động lưu trước khi chạy để đảm bảo DB đồng bộ
     await handleSaveFlow();
@@ -417,14 +434,24 @@ function App() {
     setNodes((nds) => nds.map((n) => ({ ...n, className: '' })));
 
     try {
-      showNotice('Đang bắt đầu chạy thử nghiệm sơ đồ...');
+      showNotice('Đang bắt đầu chạy thử nghiệm kịch bản...');
       const res = await fetch(`${BASE_URL}/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ project_id: activeProject.id })
+        body: JSON.stringify({
+          project_id: activeProject.id,
+          threads,
+          profile_ids: profileIds
+        })
       });
       if (res.ok) {
-        showNotice('Kịch bản đang chạy! Theo dõi trình duyệt và sơ đồ.');
+        const data = await res.json();
+        const tasks = data.task || [];
+        if (tasks.length > 0) {
+          setActiveRuns(tasks);
+          setWatchedLogId(tasks[0].id); // Theo dõi luồng đầu tiên mặc định
+          showNotice(`Đã kích hoạt ${tasks.length} luồng chạy song song!`);
+        }
       } else {
         showNotice('Chạy thử nghiệm kịch bản thất bại!', 'error');
       }
@@ -460,7 +487,25 @@ function App() {
           </div>
           {activeProject && (
             <div className="canvas-actions">
-              <button className="btn-primary" onClick={handleRunAutomation} style={{ backgroundColor: 'var(--color-success)' }}>
+              {/* Thanh chọn luồng theo dõi */}
+              {activeRuns.length > 0 && (
+                <div className="watch-thread-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '10px' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--text-secondary)' }}>Xem luồng:</span>
+                  <select
+                    className="form-control"
+                    style={{ width: 'auto', padding: '6px 12px', fontSize: '0.8rem', height: 'auto', cursor: 'pointer' }}
+                    value={watchedLogId || ''}
+                    onChange={(e) => setWatchedLogId(parseInt(e.target.value) || null)}
+                  >
+                    {activeRuns.map((run, idx) => (
+                      <option key={run.id} value={run.id}>
+                        Luồng {idx + 1} ({run.title.includes("Profile:") ? run.title.split("Profile:")[1].replace(")", "") : `Log ${run.id}`})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <button className="btn-primary" onClick={() => setIsRunModalOpen(true)} style={{ backgroundColor: 'var(--color-success)' }}>
                 <Play size={16} />
                 <span>Chạy thử nghiệm</span>
               </button>
@@ -517,6 +562,12 @@ function App() {
         onUpdateEdge={onUpdateEdge}
         onDeleteElement={onDeleteElement}
         onClose={() => setSelectedElement(null)}
+      />
+
+      <RunModal
+        isOpen={isRunModalOpen}
+        onClose={() => setIsRunModalOpen(false)}
+        onConfirm={handleRunAutomation}
       />
 
       {notification && (
