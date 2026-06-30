@@ -497,11 +497,17 @@ function App() {
                     value={watchedLogId || ''}
                     onChange={(e) => setWatchedLogId(parseInt(e.target.value) || null)}
                   >
-                    {activeRuns.map((run, idx) => (
-                      <option key={run.id} value={run.id}>
-                        Luồng {idx + 1} ({run.title.includes("Profile:") ? run.title.split("Profile:")[1].replace(")", "") : `Log ${run.id}`})
-                      </option>
-                    ))}
+                    {activeRuns.map((run, idx) => {
+                      const titleText = run.title || run.target_url || '';
+                      const displayName = titleText.includes("Profile:") 
+                        ? titleText.split("Profile:")[1].replace(")", "").trim() 
+                        : `Log ${run.id}`;
+                      return (
+                        <option key={run.id} value={run.id}>
+                          Luồng {idx + 1} ({displayName})
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
