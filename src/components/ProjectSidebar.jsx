@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Folder, Plus, Trash2 } from 'lucide-react';
 
-const ProjectSidebar = ({ projects, activeProject, onSelectProject, onCreateProject, onDeleteProject }) => {
+const ProjectSidebar = ({ projects, activeProject, onSelectProject, onCreateProject, onDeleteProject, activeTab, onSelectTab }) => {
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
 
@@ -16,11 +16,51 @@ const ProjectSidebar = ({ projects, activeProject, onSelectProject, onCreateProj
 
   return (
     <div className="project-sidebar">
+      {/* Tab Switcher */}
+      <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', backgroundColor: 'var(--bg-secondary)' }}>
+        <button
+          type="button"
+          onClick={() => onSelectTab('canvas')}
+          style={{
+            flex: 1,
+            padding: '12px 6px',
+            border: 'none',
+            backgroundColor: activeTab === 'canvas' ? 'var(--bg-primary)' : 'transparent',
+            color: activeTab === 'canvas' ? 'var(--color-accent-hover)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'canvas' ? '700' : '500',
+            cursor: 'pointer',
+            borderBottom: activeTab === 'canvas' ? '3px solid var(--color-accent)' : 'none',
+            fontSize: '0.85rem',
+            fontFamily: 'inherit'
+          }}
+        >
+          Thiết kế kịch bản
+        </button>
+        <button
+          type="button"
+          onClick={() => onSelectTab('proxy')}
+          style={{
+            flex: 1,
+            padding: '12px 6px',
+            border: 'none',
+            backgroundColor: activeTab === 'proxy' ? 'var(--bg-primary)' : 'transparent',
+            color: activeTab === 'proxy' ? 'var(--color-accent-hover)' : 'var(--text-secondary)',
+            fontWeight: activeTab === 'proxy' ? '700' : '500',
+            cursor: 'pointer',
+            borderBottom: activeTab === 'proxy' ? '3px solid var(--color-accent)' : 'none',
+            fontSize: '0.85rem',
+            fontFamily: 'inherit'
+          }}
+        >
+          Quản lý Proxy
+        </button>
+      </div>
+
       {/* Sidebar Header */}
       <div className="sidebar-header">
         <h2>
           <Folder size={20} />
-          <span>Automation Projects</span>
+          <span>Dự án Automation</span>
         </h2>
       </div>
 

@@ -344,7 +344,7 @@ const NodeDetailsSidebar = ({ selectedElement, onUpdateNode, onUpdateEdge, onDel
 
     const handleLogicalOperatorChange = (op) => {
       const updated = { ...condObj, logical_operator: op };
-      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay);
+      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay, edge.data?.timeout !== undefined ? edge.data.timeout : 3);
     };
 
     const handleRuleChange = (index, field, value) => {
@@ -360,19 +360,19 @@ const NodeDetailsSidebar = ({ selectedElement, onUpdateNode, onUpdateEdge, onDel
         return rule;
       });
       const updated = { ...condObj, rules: updatedRules };
-      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay);
+      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay, edge.data?.timeout !== undefined ? edge.data.timeout : 3);
     };
 
     const handleAddRule = () => {
       const newRule = { selector: '', attribute: 'text', comparison: 'eq', value: '' };
       const updated = { ...condObj, rules: [...condObj.rules, newRule] };
-      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay);
+      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay, edge.data?.timeout !== undefined ? edge.data.timeout : 3);
     };
 
     const handleRemoveRule = (index) => {
       const updatedRules = condObj.rules.filter((_, idx) => idx !== index);
       const updated = { ...condObj, rules: updatedRules };
-      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay);
+      onUpdateEdge(edge.id, updated, edge.data?.is_loop, edge.data?.time_delay, edge.data?.timeout !== undefined ? edge.data.timeout : 3);
     };
 
     return (
@@ -555,7 +555,7 @@ const NodeDetailsSidebar = ({ selectedElement, onUpdateNode, onUpdateEdge, onDel
             type="checkbox" 
             id="isLoopCheckbox"
             checked={edge.data?.is_loop || false} 
-            onChange={(e) => onUpdateEdge(edge.id, edge.data?.condition || '', e.target.checked, edge.data?.time_delay || 0.0)}
+            onChange={(e) => onUpdateEdge(edge.id, edge.data?.condition || '', e.target.checked, edge.data?.time_delay || 0.0, edge.data?.timeout !== undefined ? edge.data.timeout : 3)}
             style={{ width: '16px', height: '16px', accentColor: 'var(--color-loop)' }}
           />
           <label htmlFor="isLoopCheckbox" style={{ cursor: 'pointer', color: 'var(--color-loop)', fontWeight: 700 }}>
@@ -573,7 +573,20 @@ const NodeDetailsSidebar = ({ selectedElement, onUpdateNode, onUpdateEdge, onDel
             className="form-control" 
             placeholder="e.g. 0 hoặc 3.5" 
             value={edge.data?.time_delay || 0} 
-            onChange={(e) => onUpdateEdge(edge.id, edge.data?.condition || '', edge.data?.is_loop, parseFloat(e.target.value) || 0.0)}
+            onChange={(e) => onUpdateEdge(edge.id, edge.data?.condition || '', edge.data?.is_loop, parseFloat(e.target.value) || 0.0, edge.data?.timeout !== undefined ? edge.data.timeout : 3)}
+          />
+        </div>
+
+        {/* Timeout Configuration */}
+        <div className="form-group">
+          <label>Thời gian chờ tối đa selector (Timeout giây)</label>
+          <input 
+            type="number" 
+            min="0"
+            className="form-control" 
+            placeholder="Mặc định: 3 giây" 
+            value={edge.data?.timeout !== undefined ? edge.data.timeout : 3} 
+            onChange={(e) => onUpdateEdge(edge.id, edge.data?.condition || '', edge.data?.is_loop, edge.data?.time_delay || 0.0, parseInt(e.target.value) || 0)}
           />
         </div>
 

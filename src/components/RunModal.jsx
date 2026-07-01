@@ -7,6 +7,8 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
   const [threads, setThreads] = useState(1);
   const [profiles, setProfiles] = useState([]);
   const [selectedProfileIds, setSelectedProfileIds] = useState([]);
+  const [proxies, setProxies] = useState([]);
+  const [profileProxyMap, setProfileProxyMap] = useState({});
   
   // Form tạo mới profile
   const [showAddForm, setShowAddForm] = useState(false);
@@ -18,9 +20,18 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
   useEffect(() => {
     if (isOpen) {
       fetchProfiles();
+      fetchProxies();
       setErrorMsg('');
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    const initialMap = {};
+    profiles.forEach((p) => {
+      initialMap[p.id] = p.proxy_id || -1;
+    });
+    setProfileProxyMap(initialMap);
+  }, [profiles]);
 
   const fetchProfiles = async () => {
     try {
@@ -31,6 +42,18 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
       }
     } catch (e) {
       console.error("Không thể tải danh sách profiles", e);
+    }
+  };
+
+  const fetchProxies = async () => {
+    try {
+      const res = await fetch(`${BASE_URL}/proxies`);
+      if (res.ok) {
+        const data = await res.json();
+        setProxies(data);
+      }
+    } catch (e) {
+      console.error("Không thể tải danh sách proxies", e);
     }
   };
 
@@ -45,7 +68,7 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
         body: JSON.stringify({
           name: newProfileName,
           user_agent: newUA || null,
-          proxy: newProxy || null
+          proxy_id: newProxy ? parseInt(newProxy) : null
         })
       });
       if (res.ok) {
@@ -93,7 +116,7 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
   };
 
   const handleSubmit = () => {
-    onConfirm(threads, selectedProfileIds);
+    onConfirm(threads, selectedProfileIds, profileProxyMap);
   };
 
   if (!isOpen) return null;
@@ -177,14 +200,20 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
                     />
                   </div>
                   <div className="form-group" style={{ flex: 1 }}>
-                    <label>Proxy (Tùy chọn)</label>
-                    <input
-                      type="text"
+                    <label>Proxy liên kết (Tùy chọn)</label>
+                    <select
                       className="form-control form-control-sm"
-                      placeholder="e.g. ip:port hoặc user:pass@ip:port"
                       value={newProxy}
                       onChange={(e) => setNewProxy(e.target.value)}
-                    />
+                      style={{ height: '32px', padding: '4px 8px', fontSize: '0.8rem' }}
+                    >
+                      <option value="">-- Không dùng Proxy --</option>
+                      {proxies.map(pr => (
+                        <option key={pr.id} value={pr.id}>
+                          [{pr.type || 'HTTP'}] {pr.host}:{pr.port} ({pr.country || '?'})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -209,6 +238,7 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
                         key={prof.id}
                         className={`profile-card-item ${isChecked ? 'selected' : ''}`}
                         onClick={() => handleToggleProfile(prof.id)}
+                        style={{ height: 'auto', minHeight: '120px', padding: '12px' }}
                       >
                         <div className="profile-card-checkbox">
                           <input
@@ -218,15 +248,42 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
                             style={{ pointerEvents: 'none' }}
                           />
                         </div>
-                        <div className="profile-card-details">
-                          <div className="profile-card-name">{prof.name}</div>
-                          <div className="profile-card-folder">{prof.folder_name}</div>
-                          <div className="profile-card-tags">
-                            {prof.proxy && (
-                              <span className="profile-badge badge-proxy" title={prof.proxy}>
-                                <Globe size={10} /> Proxy
-                              </span>
-                            )}
+                        <div className="profile-card-details" style={{ flex: 1 }}>
+                          <div className="profile-card-name" style={{ fontWeight: 700 }}>{prof.name}</div>
+                          <div className="profile-card-folder" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{prof.folder_name}</div>
+                          
+                          {/* Dropdown chọn Proxy thời gian thực khi chạy */}
+                          <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
+                            <label style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '1px' }}>Proxy sử dụng:</label>
+                            <select
+                              value={profileProxyMap[prof.id] !== undefined ? profileProxyMap[prof.id] : (prof.proxy_id || -1)}
+                              onChange={(e) => {
+                                setProfileProxyMap({
+                                  ...profileProxyMap,
+                                  [prof.id]: parseInt(e.target.value)
+                                });
+                              }}
+                              style={{
+                                width: '100%',
+                                padding: '4px 6px',
+                                fontSize: '0.75rem',
+                                borderRadius: '4px',
+                                border: '1px solid var(--border-color)',
+                                backgroundColor: '#fff',
+                                color: 'var(--text-primary)',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <option value={-1}>-- Không dùng Proxy --</option>
+                              {proxies.map(pr => (
+                                <option key={pr.id} value={pr.id}>
+                                  [{pr.type || 'HTTP'}] {pr.host}:{pr.port} ({pr.country || '?'})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          
+                          <div className="profile-card-tags" style={{ marginTop: '8px' }}>
                             {prof.user_agent && (
                               <span className="profile-badge badge-ua" title={prof.user_agent}>
                                 <Shield size={10} /> UA
@@ -239,6 +296,7 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
                           className="profile-card-delete-btn"
                           onClick={(e) => handleDeleteProfile(prof.id, e)}
                           title="Xóa Profile khỏi DB"
+                          style={{ alignSelf: 'flex-start' }}
                         >
                           <Trash2 size={14} />
                         </button>
@@ -252,6 +310,7 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
               <div className="profiles-notice-warning">
                 💡 Bạn đang cấu hình <strong>{threads} luồng</strong> nhưng chỉ chọn <strong>{selectedProfileIds.length} profile</strong>. 
                 Các luồng dư thừa sẽ <strong>tự động sinh ra các Profile mới</strong> và tự lưu lại vào database.
+                Chúng sẽ được <strong>gán ngẫu nhiên một Proxy</strong> từ danh sách proxy sẵn có.
               </div>
             )}
           </div>

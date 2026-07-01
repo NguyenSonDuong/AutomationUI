@@ -17,6 +17,8 @@ import Toolbox from './components/Toolbox';
 import NodeDetailsSidebar from './components/NodeDetailsSidebar';
 import ActionNode from './components/ActionNode';
 import RunModal from './components/RunModal';
+import ProxyManager from './components/ProxyManager';
+
 
 const nodeTypes = {
   actionNode: ActionNode
@@ -60,6 +62,7 @@ function App() {
   const [selectedElement, setSelectedElement] = useState(null);
   const [notification, setNotification] = useState(null);
 
+  const [activeTab, setActiveTab] = useState('canvas');
   const [isRunModalOpen, setIsRunModalOpen] = useState(false);
   const [activeRuns, setActiveRuns] = useState([]);
   const [watchedLogId, setWatchedLogId] = useState(null);
@@ -202,6 +205,7 @@ function App() {
 
   const handleSelectProject = (projectId) => {
     loadProjectDetail(projectId);
+    setActiveTab('canvas');
   };
 
   const handleCreateProject = async (name, desc) => {
@@ -335,7 +339,7 @@ function App() {
     );
   };
 
-  const onUpdateEdge = (edgeId, condition, isLoop, timeDelay) => {
+  const onUpdateEdge = (edgeId, condition, isLoop, timeDelay, timeout = 3) => {
     setEdges((eds) =>
       eds.map((edge) => {
         if (edge.id === edgeId) {
@@ -351,7 +355,7 @@ function App() {
             markerEnd: {
               type: MarkerType.ArrowClosed
             },
-            data: { condition, is_loop: isLoop, time_delay: timeDelay }
+            data: { condition, is_loop: isLoop, time_delay: timeDelay, timeout: timeout }
           };
           if (selectedElement && selectedElement.id === edgeId) {
             setSelectedElement(updatedEdge);
@@ -398,7 +402,7 @@ function App() {
       condition: edge.data?.condition || null,
       is_loop: edge.data?.is_loop || false,
       time_delay: edge.data?.time_delay || 0.0,
-      extra_params: edge.data?.extra_params || null
+      extra_params: edge.data?.timeout !== undefined ? { timeout: edge.data.timeout } : { timeout: 3 }
     }));
 
     try {
@@ -473,94 +477,100 @@ function App() {
         onSelectProject={handleSelectProject}
         onCreateProject={handleCreateProject}
         onDeleteProject={handleDeleteProject}
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
       />
 
-      <div className="canvas-area">
-        <div className="canvas-header">
-          <div className="canvas-title-area">
-            <h3>{activeProject ? activeProject.name : 'Vui lòng chọn một Dự án'}</h3>
+      {activeTab === 'canvas' ? (
+        <div className="canvas-area">
+          <div className="canvas-header">
+            <div className="canvas-title-area">
+              <h3>{activeProject ? activeProject.name : 'Vui lòng chọn một Dự án'}</h3>
+              {activeProject && (
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                  {activeProject.description || 'Không có mô tả'}
+                </span>
+              )}
+            </div>
             {activeProject && (
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                {activeProject.description || 'Không có mô tả'}
-              </span>
+              <div className="canvas-actions">
+                {/* Thanh chọn luồng theo dõi */}
+                {activeRuns.length > 0 && (
+                  <div className="watch-thread-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '10px' }}>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--text-secondary)' }}>Xem luồng:</span>
+                    <select
+                      className="form-control"
+                      style={{ width: 'auto', padding: '6px 12px', fontSize: '0.8rem', height: 'auto', cursor: 'pointer' }}
+                      value={watchedLogId || ''}
+                      onChange={(e) => setWatchedLogId(parseInt(e.target.value) || null)}
+                    >
+                      {activeRuns.map((run, idx) => {
+                        const titleText = run.title || run.target_url || '';
+                        const displayName = titleText.includes("Profile:") 
+                          ? titleText.split("Profile:")[1].replace(")", "").trim() 
+                          : `Log ${run.id}`;
+                        return (
+                          <option key={run.id} value={run.id}>
+                            Luồng {idx + 1} ({displayName})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+                <button className="btn-primary" onClick={() => setIsRunModalOpen(true)} style={{ backgroundColor: 'var(--color-success)' }}>
+                  <Play size={16} />
+                  <span>Chạy thử nghiệm</span>
+                </button>
+                <button className="btn-primary" onClick={handleSaveFlow}>
+                  <Save size={16} />
+                  <span>Lưu sơ đồ</span>
+                </button>
+              </div>
             )}
           </div>
-          {activeProject && (
-            <div className="canvas-actions">
-              {/* Thanh chọn luồng theo dõi */}
-              {activeRuns.length > 0 && (
-                <div className="watch-thread-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '10px' }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--text-secondary)' }}>Xem luồng:</span>
-                  <select
-                    className="form-control"
-                    style={{ width: 'auto', padding: '6px 12px', fontSize: '0.8rem', height: 'auto', cursor: 'pointer' }}
-                    value={watchedLogId || ''}
-                    onChange={(e) => setWatchedLogId(parseInt(e.target.value) || null)}
-                  >
-                    {activeRuns.map((run, idx) => {
-                      const titleText = run.title || run.target_url || '';
-                      const displayName = titleText.includes("Profile:") 
-                        ? titleText.split("Profile:")[1].replace(")", "").trim() 
-                        : `Log ${run.id}`;
-                      return (
-                        <option key={run.id} value={run.id}>
-                          Luồng {idx + 1} ({displayName})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-              )}
-              <button className="btn-primary" onClick={() => setIsRunModalOpen(true)} style={{ backgroundColor: 'var(--color-success)' }}>
-                <Play size={16} />
-                <span>Chạy thử nghiệm</span>
-              </button>
-              <button className="btn-primary" onClick={handleSaveFlow}>
-                <Save size={16} />
-                <span>Lưu sơ đồ</span>
-              </button>
+
+          {activeProject ? (
+            <>
+              <Toolbox />
+
+              <div className="react-flow-wrapper" style={{ flex: 1, width: '100%', height: '100%' }} ref={reactFlowWrapper}>
+                <ReactFlow
+                  nodes={nodes}
+                  edges={edges}
+                  onNodesChange={onNodesChange}
+                  onEdgesChange={onEdgesChange}
+                  onConnect={onConnect}
+                  onInit={setReactFlowInstance}
+                  onDrop={onDrop}
+                  onDragOver={onDragOver}
+                  onNodeClick={onElementClick}
+                  onEdgeClick={onElementClick}
+                  onPaneClick={onPaneClick}
+                  nodeTypes={nodeTypes}
+                  fitView
+                >
+                  <Controls />
+                  <Background color="#e5d5c5" gap={16} size={1} />
+                  <MiniMap 
+                    nodeStrokeColor={() => 'var(--border-color)'}
+                    nodeColor={() => 'var(--bg-secondary)'}
+                    style={{ backgroundColor: 'var(--bg-card)' }}
+                  />
+                </ReactFlow>
+              </div>
+            </>
+          ) : (
+            <div className="empty-placeholder">
+              <AlertCircle size={48} style={{ color: 'var(--color-accent)' }} />
+              <h4>Chọn hoặc tạo một Dự án</h4>
+              <p>Vui lòng lựa chọn một dự án có sẵn ở thanh bên trái hoặc điền thông tin để tạo dự án mới, sau đó bạn sẽ có thể kéo thả thiết kế kịch bản tự động hóa trực quan.</p>
             </div>
           )}
         </div>
-
-        {activeProject ? (
-          <>
-            <Toolbox />
-
-            <div className="react-flow-wrapper" style={{ flex: 1, width: '100%', height: '100%' }} ref={reactFlowWrapper}>
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={onConnect}
-                onInit={setReactFlowInstance}
-                onDrop={onDrop}
-                onDragOver={onDragOver}
-                onNodeClick={onElementClick}
-                onEdgeClick={onElementClick}
-                onPaneClick={onPaneClick}
-                nodeTypes={nodeTypes}
-                fitView
-              >
-                <Controls />
-                <Background color="#e5d5c5" gap={16} size={1} />
-                <MiniMap 
-                  nodeStrokeColor={() => 'var(--border-color)'}
-                  nodeColor={() => 'var(--bg-secondary)'}
-                  style={{ backgroundColor: 'var(--bg-card)' }}
-                />
-              </ReactFlow>
-            </div>
-          </>
-        ) : (
-          <div className="empty-placeholder">
-            <AlertCircle size={48} style={{ color: 'var(--color-accent)' }} />
-            <h4>Chọn hoặc tạo một Dự án</h4>
-            <p>Vui lòng lựa chọn một dự án có sẵn ở thanh bên trái hoặc điền thông tin để tạo dự án mới, sau đó bạn sẽ có thể kéo thả thiết kế kịch bản tự động hóa trực quan.</p>
-          </div>
-        )}
-      </div>
+      ) : (
+        <ProxyManager />
+      )}
 
       <NodeDetailsSidebar
         selectedElement={selectedElement}
