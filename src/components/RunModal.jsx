@@ -57,6 +57,23 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
     }
   };
 
+  const handleUpdateProfileProxy = async (profileId, proxyId) => {
+    const dbProxyId = proxyId === -1 ? null : proxyId;
+    try {
+      await fetch(`${BASE_URL}/profiles/${profileId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          proxy_id: dbProxyId
+        })
+      });
+      // Tải lại danh sách profiles để giữ UI đồng bộ
+      fetchProfiles();
+    } catch (e) {
+      console.error("Lỗi khi cập nhật proxy cho profile", e);
+    }
+  };
+
   const handleCreateProfile = async (e) => {
     e.preventDefault();
     if (!newProfileName.trim()) return;
@@ -258,10 +275,12 @@ const RunModal = ({ isOpen, onClose, onConfirm }) => {
                             <select
                               value={profileProxyMap[prof.id] !== undefined ? profileProxyMap[prof.id] : (prof.proxy_id || -1)}
                               onChange={(e) => {
+                                const val = parseInt(e.target.value);
                                 setProfileProxyMap({
                                   ...profileProxyMap,
-                                  [prof.id]: parseInt(e.target.value)
+                                  [prof.id]: val
                                 });
+                                handleUpdateProfileProxy(prof.id, val);
                               }}
                               style={{
                                 width: '100%',

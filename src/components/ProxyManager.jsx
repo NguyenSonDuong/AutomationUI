@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { 
   Globe, Shield, Trash2, CheckCircle2, XCircle, AlertCircle, 
-  RefreshCw, Plus, Upload, Search, Filter, Clipboard, Check
+  RefreshCw, Plus, Upload, Search, Filter, Clipboard, Check, UserCheck
 } from 'lucide-react';
 
 const BASE_URL = 'http://localhost:5000/api';
@@ -13,6 +13,9 @@ const ProxyManager = () => {
   const [checkingAll, setCheckingAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [profiles, setProfiles] = useState([]);
+  const [assigningProxy, setAssigningProxy] = useState(null);
+  const [selectedProfilesForProxy, setSelectedProfilesForProxy] = useState([]);
 
   // Form states
   const [showAddForm, setShowAddForm] = useState(false);
@@ -35,6 +38,7 @@ const ProxyManager = () => {
 
   useEffect(() => {
     fetchProxies();
+    fetchProfiles();
 
     // Lắng nghe socketIO kết quả check proxy
     const socket = io('http://localhost:5000');
@@ -56,6 +60,18 @@ const ProxyManager = () => {
     };
   }, []);
 
+  const fetchProfiles = async () => {
+    try {
+      const res = await fetch(`${BASE_URL}/profiles`);
+      if (res.ok) {
+        const data = await res.json();
+        setProfiles(data);
+      }
+    } catch (e) {
+      console.error("Không thể tải danh sách profiles", e);
+    }
+  };
+
   const fetchProxies = async () => {
     setLoading(true);
     try {
@@ -68,6 +84,44 @@ const ProxyManager = () => {
       console.error("Không thể tải danh sách proxies", e);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOpenAssignModal = (proxy) => {
+    setAssigningProxy(proxy);
+    const linked = profiles.filter(p => p.proxy_id === proxy.id).map(p => p.id);
+    setSelectedProfilesForProxy(linked);
+  };
+
+  const handleSaveProxyProfiles = async () => {
+    if (!assigningProxy) return;
+
+    try {
+      const promises = profiles.map(async (prof) => {
+        const wasLinked = prof.proxy_id === assigningProxy.id;
+        const isLinkedNow = selectedProfilesForProxy.includes(prof.id);
+
+        if (isLinkedNow && !wasLinked) {
+          await fetch(`${BASE_URL}/profiles/${prof.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ proxy_id: assigningProxy.id })
+          });
+        } else if (!isLinkedNow && wasLinked) {
+          await fetch(`${BASE_URL}/profiles/${prof.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ proxy_id: null })
+          });
+        }
+      });
+
+      await Promise.all(promises);
+      setAssigningProxy(null);
+      fetchProfiles();
+      fetchProxies();
+    } catch (e) {
+      console.error("Lỗi khi gán profiles cho proxy", e);
     }
   };
 
@@ -548,6 +602,15 @@ const ProxyManager = () => {
                           <button 
                             type="button" 
                             className="btn-text-action" 
+                            onClick={() => handleOpenAssignModal(p)}
+                            style={{ color: 'var(--color-success)', padding: '4px 8px', borderRadius: '4px' }}
+                            title="Gán Profile sử dụng"
+                          >
+                            <UserCheck size={14} />
+                          </button>
+                          <button 
+                            type="button" 
+                            className="btn-text-action" 
                             onClick={() => handleCheckProxy(p.id)}
                             style={{ color: 'var(--color-accent)', padding: '4px 8px', borderRadius: '4px' }}
                             title="Kiểm tra kết nối"
@@ -574,6 +637,106 @@ const ProxyManager = () => {
           </table>
         </div>
       </div>
+
+      {/* Modal gán Profiles */}
+      {assigningProxy && (
+        <div className="run-modal-backdrop" style={{ zIndex: 1000 }}>
+          <div className="run-modal-container" style={{ maxWidth: '500px', width: '95%' }}>
+            <div className="run-modal-header">
+              <h3>
+                <UserCheck size={20} style={{ color: 'var(--color-success)', marginRight: '8px' }} />
+                <span>Gán Profile sử dụng Proxy</span>
+              </h3>
+              <button className="run-modal-close-btn" onClick={() => setAssigningProxy(null)}>
+                <Check size={18} />
+              </button>
+            </div>
+            
+            <div className="run-modal-body" style={{ padding: '20px' }}>
+              <div style={{ marginBottom: '16px', fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+                Đang thiết lập cho proxy: <strong>[{assigningProxy.type}] {assigningProxy.host}:{assigningProxy.port}</strong>
+              </div>
+
+              <label style={{ fontSize: '0.85rem', fontWeight: 700, display: 'block', marginBottom: '8px', color: 'var(--text-primary)' }}>
+                Chọn danh sách Chrome Profiles sử dụng Proxy này:
+              </label>
+
+              {profiles.length === 0 ? (
+                <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', padding: '10px 0' }}>
+                  Chưa có profile nào. Hãy tạo profile trong màn hình cấu hình chạy trước.
+                </div>
+              ) : (
+                <div style={{ 
+                  maxHeight: '250px', 
+                  overflowY: 'auto', 
+                  border: '1px solid var(--border-color)', 
+                  borderRadius: '8px',
+                  padding: '10px',
+                  backgroundColor: '#f9fafb',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px'
+                }}>
+                  {profiles.map(prof => {
+                    const isChecked = selectedProfilesForProxy.includes(prof.id);
+                    return (
+                      <label key={prof.id} style={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        gap: '10px', 
+                        padding: '8px 10px',
+                        cursor: 'pointer',
+                        borderRadius: '6px',
+                        backgroundColor: '#fff',
+                        border: '1px solid var(--border-color)',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.01)'
+                      }}>
+                        <input 
+                          type="checkbox" 
+                          checked={isChecked}
+                          onChange={() => {
+                            if (isChecked) {
+                              setSelectedProfilesForProxy(selectedProfilesForProxy.filter(id => id !== prof.id));
+                            } else {
+                              setSelectedProfilesForProxy([...selectedProfilesForProxy, prof.id]);
+                            }
+                          }}
+                        />
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>
+                          <span style={{ fontWeight: 600 }}>{prof.name}</span>
+                          <span style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', marginLeft: '6px' }}>
+                            ({prof.folder_name})
+                          </span>
+                          {prof.proxy_id && prof.proxy_id !== assigningProxy.id && (
+                            <span style={{ 
+                              color: 'var(--color-accent)', 
+                              fontSize: '0.7rem', 
+                              backgroundColor: 'var(--color-accent-light)',
+                              padding: '2px 6px',
+                              borderRadius: '4px',
+                              marginLeft: '8px',
+                              fontWeight: 600
+                            }}>
+                              Đang dùng proxy khác
+                            </span>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="run-modal-footer" style={{ justifyContent: 'flex-end', gap: '10px', padding: '16px 20px' }}>
+              <button className="btn-secondary" onClick={() => setAssigningProxy(null)}>Hủy bỏ</button>
+              <button className="btn-primary" onClick={handleSaveProxyProfiles} style={{ backgroundColor: 'var(--color-success)', width: 'auto', padding: '8px 18px' }}>
+                Lưu cấu hình
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
