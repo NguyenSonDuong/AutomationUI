@@ -393,7 +393,11 @@ function App() {
       position_x: node.position.x,
       position_y: node.position.y,
       is_start: node.data.is_start || false,
-      extra_params: node.data.extra_params || null
+      extra_params: node.data.extra_params || null,
+      is_random: node.data.is_random || false,
+      min_val: node.data.min_val !== undefined && node.data.min_val !== null ? node.data.min_val : null,
+      max_val: node.data.max_val !== undefined && node.data.max_val !== null ? node.data.max_val : null,
+      random_type: node.data.random_type || null
     }));
 
     const edgesPayload = edges.map((edge) => ({

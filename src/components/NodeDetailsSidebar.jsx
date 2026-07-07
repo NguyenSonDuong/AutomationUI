@@ -247,7 +247,22 @@ const NodeDetailsSidebar = ({ selectedElement, onUpdateNode, onUpdateEdge, onDel
           </div>
         )}
 
-        {showValue && (
+        {['fill_text', 'select_option'].includes(action_type) && (
+          <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px', padding: '5px 0' }}>
+            <input 
+              type="checkbox" 
+              id="isRandomCheckbox"
+              checked={node.data.is_random || false} 
+              onChange={(e) => handleInputChange('is_random', e.target.checked)}
+              style={{ width: '16px', height: '16px', accentColor: 'var(--color-primary)' }}
+            />
+            <label htmlFor="isRandomCheckbox" style={{ cursor: 'pointer', fontWeight: 600 }}>
+              Ngẫu nhiên giá trị (Randomize value)
+            </label>
+          </div>
+        )}
+
+        {showValue && (!node.data.is_random) && (
           <div className="form-group">
             <label>
               {action_type === 'extract_data' 
@@ -269,6 +284,81 @@ const NodeDetailsSidebar = ({ selectedElement, onUpdateNode, onUpdateEdge, onDel
             />
           </div>
         )}
+
+        {action_type === 'fill_text' && node.data.is_random && (
+          <div className="form-group">
+            <label>Loại ngẫu nhiên</label>
+            <select
+              className="form-control"
+              value={node.data.random_type || 'text'}
+              onChange={(e) => handleInputChange('random_type', e.target.value)}
+            >
+              <option value="text">Chữ (Text)</option>
+              <option value="number">Số (Number)</option>
+              <option value="date">Ngày tháng (Date)</option>
+              <option value="name">Tên (Name)</option>
+              <option value="firstname">Tên gọi (First Name)</option>
+              <option value="lastname">Họ (Last Name)</option>
+              <option value="email">Email</option>
+            </select>
+          </div>
+        )}
+
+        {['fill_text', 'select_option'].includes(action_type) && node.data.is_random && (() => {
+          const randType = node.data.random_type || 'text';
+          if (action_type === 'fill_text' && ['name', 'firstname', 'lastname', 'email'].includes(randType)) {
+            return null;
+          }
+
+          let minLabel = 'Index nhỏ nhất';
+          let maxLabel = 'Index lớn nhất';
+          let minPlaceholder = 'e.g. 0';
+          let maxPlaceholder = 'e.g. 5';
+
+          if (action_type === 'fill_text') {
+            if (randType === 'number') {
+              minLabel = 'Giá trị nhỏ nhất';
+              maxLabel = 'Giá trị lớn nhất';
+              minPlaceholder = 'e.g. 1';
+              maxPlaceholder = 'e.g. 100';
+            } else if (randType === 'date') {
+              minLabel = 'Ngày nhỏ nhất (Offset ngày / Timestamp)';
+              maxLabel = 'Ngày lớn nhất (Offset ngày / Timestamp)';
+              minPlaceholder = 'e.g. -30 (30 ngày trước)';
+              maxPlaceholder = 'e.g. 30 (30 ngày sau)';
+            } else {
+              minLabel = 'Độ dài nhỏ nhất';
+              maxLabel = 'Độ dài lớn nhất';
+              minPlaceholder = 'e.g. 1';
+              maxPlaceholder = 'e.g. 10';
+            }
+          }
+
+          return (
+            <div className="form-row">
+              <div className="form-group">
+                <label>{minLabel}</label>
+                <input 
+                  type="number" 
+                  className="form-control" 
+                  placeholder={minPlaceholder}
+                  value={node.data.min_val !== undefined && node.data.min_val !== null ? node.data.min_val : ''} 
+                  onChange={(e) => handleInputChange('min_val', e.target.value === '' ? null : (parseInt(e.target.value) || 0))}
+                />
+              </div>
+              <div className="form-group">
+                <label>{maxLabel}</label>
+                <input 
+                  type="number" 
+                  className="form-control" 
+                  placeholder={maxPlaceholder}
+                  value={node.data.max_val !== undefined && node.data.max_val !== null ? node.data.max_val : ''} 
+                  onChange={(e) => handleInputChange('max_val', e.target.value === '' ? null : (parseInt(e.target.value) || 0))}
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {showScroll && (
           <div className="form-row">

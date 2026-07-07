@@ -148,10 +148,25 @@ const ActionNode = ({ data, selected }) => {
                   <span className="node-preview-label">Target:</span> {data.target_selector}
                 </div>
               )}
-              {data.value && (
-                <div className="node-preview-item">
-                  <span className="node-preview-label">Value:</span> {data.value}
+              {data.is_random ? (
+                <div className="node-preview-item" style={{ color: 'var(--color-primary)', fontWeight: 600 }}>
+                  <span className="node-preview-label" style={{ color: 'var(--color-primary)' }}>
+                    Ngẫu nhiên {
+                      data.random_type === 'number' ? 'Số' : 
+                      data.random_type === 'date' ? 'Ngày' : 
+                      data.random_type === 'name' ? 'Họ Tên' :
+                      data.random_type === 'firstname' ? 'Tên' :
+                      data.random_type === 'lastname' ? 'Họ' :
+                      data.random_type === 'email' ? 'Email' : 'Chữ'
+                    }:
+                  </span> {['name', 'firstname', 'lastname', 'email'].includes(data.random_type) ? '' : `[${data.min_val || 0}, ${data.max_val || 0}]`}
                 </div>
+              ) : (
+                data.value && (
+                  <div className="node-preview-item">
+                    <span className="node-preview-label">Value:</span> {data.value}
+                  </div>
+                )
               )}
               {(data.scroll_x !== undefined && data.scroll_x !== null || 
                 data.scroll_y !== undefined && data.scroll_y !== null) && (

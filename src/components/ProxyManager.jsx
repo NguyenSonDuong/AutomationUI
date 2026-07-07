@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import { 
   Globe, Shield, Trash2, CheckCircle2, XCircle, AlertCircle, 
-  RefreshCw, Plus, Upload, Search, Filter, Clipboard, Check, UserCheck
+  RefreshCw, Plus, Upload, Search, Filter, Clipboard, Check, UserCheck, Pencil
 } from 'lucide-react';
 
 const BASE_URL = 'http://localhost:5000/api';
@@ -13,9 +13,26 @@ const ProxyManager = () => {
   const [checkingAll, setCheckingAll] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [colFilters, setColFilters] = useState({
+    display_string: '',
+    type: 'all',
+    host: '',
+    port: '',
+    country: '',
+    status: 'all'
+  });
   const [profiles, setProfiles] = useState([]);
   const [assigningProxy, setAssigningProxy] = useState(null);
   const [selectedProfilesForProxy, setSelectedProfilesForProxy] = useState([]);
+  
+  // Edit Proxy Form State
+  const [editingProxy, setEditingProxy] = useState(null);
+  const [editType, setEditType] = useState('HTTP');
+  const [editHost, setEditHost] = useState('');
+  const [editPort, setEditPort] = useState(8080);
+  const [editUsername, setEditUsername] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editCountry, setEditCountry] = useState('');
 
   // Form states
   const [showAddForm, setShowAddForm] = useState(false);
@@ -32,6 +49,7 @@ const ProxyManager = () => {
   // Bulk Import Form
   const [bulkText, setBulkText] = useState('');
   const [importResult, setImportResult] = useState(null);
+  const [selectedProxyIds, setSelectedProxyIds] = useState([]);
 
   // File Upload Ref
   const fileInputRef = useRef(null);
@@ -125,6 +143,51 @@ const ProxyManager = () => {
     }
   };
 
+  const handleOpenEditModal = (proxy) => {
+    setEditingProxy(proxy);
+    setEditType(proxy.type || 'HTTP');
+    setEditHost(proxy.host || '');
+    setEditPort(proxy.port || 8080);
+    setEditUsername(proxy.username || '');
+    setEditPassword(proxy.password || '');
+    setEditCountry(proxy.country || '');
+  };
+
+  const handleUpdateProxySubmit = async (e) => {
+    e.preventDefault();
+    if (!editingProxy || !editHost || !editPort) return;
+
+    try {
+      const res = await fetch(`${BASE_URL}/proxies/${editingProxy.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: editType,
+          host: editHost,
+          port: parseInt(editPort),
+          username: editUsername || null,
+          password: editPassword || null,
+          country: editCountry || 'Unknown'
+        })
+      });
+
+      if (res.ok) {
+        const updatedProxy = await res.json();
+        setProxies((prev) => 
+          prev.map((p) => (p.id === updatedProxy.id ? updatedProxy : p))
+        );
+        setEditingProxy(null);
+        fetchProfiles(); // reload profiles to sync details
+      } else {
+        const err = await res.json();
+        alert(err.error || "Cập nhật proxy thất bại");
+      }
+    } catch (e) {
+      console.error(e);
+      alert("Lỗi kết nối khi cập nhật proxy");
+    }
+  };
+
   const handleCreateProxy = async (e) => {
     e.preventDefault();
     if (!host || !port) return;
@@ -209,9 +272,51 @@ const ProxyManager = () => {
       });
       if (res.ok) {
         setProxies(proxies.filter(p => p.id !== id));
+        setSelectedProxyIds(selectedProxyIds.filter(x => x !== id));
       }
     } catch (e) {
       console.error("Xóa proxy thất bại", e);
+    }
+  };
+
+  const handleSelectProxy = (id) => {
+    if (selectedProxyIds.includes(id)) {
+      setSelectedProxyIds(selectedProxyIds.filter(x => x !== id));
+    } else {
+      setSelectedProxyIds([...selectedProxyIds, id]);
+    }
+  };
+
+  const handleSelectAll = () => {
+    const filteredIds = filteredProxies.map(p => p.id);
+    const allSelected = filteredIds.length > 0 && filteredIds.every(id => selectedProxyIds.includes(id));
+    if (allSelected) {
+      setSelectedProxyIds(selectedProxyIds.filter(id => !filteredIds.includes(id)));
+    } else {
+      const uniqueIds = Array.from(new Set([...selectedProxyIds, ...filteredIds]));
+      setSelectedProxyIds(uniqueIds);
+    }
+  };
+
+  const handleDeleteMultiple = async () => {
+    if (selectedProxyIds.length === 0) return;
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa ${selectedProxyIds.length} proxy đã chọn?`)) return;
+
+    try {
+      const res = await fetch(`${BASE_URL}/proxies/delete-many`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proxy_ids: selectedProxyIds })
+      });
+      if (res.ok) {
+        setProxies(proxies.filter(p => !selectedProxyIds.includes(p.id)));
+        setSelectedProxyIds([]);
+      } else {
+        alert("Xóa hàng loạt proxy thất bại!");
+      }
+    } catch (e) {
+      console.error("Lỗi khi xóa hàng loạt proxy", e);
+      alert("Lỗi kết nối khi xóa hàng loạt proxy");
     }
   };
 
@@ -259,11 +364,29 @@ const ProxyManager = () => {
   // Filter & Search
   const filteredProxies = proxies.filter((p) => {
     const displayStr = p.display_string || `${p.host}:${p.port}`;
-    const matchesSearch = displayStr.toLowerCase().includes(searchQuery.toLowerCase()) || 
+    const matchesSearch = searchQuery === '' || 
+                          displayStr.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           (p.country || '').toLowerCase().includes(searchQuery.toLowerCase());
     
-    if (statusFilter === 'all') return matchesSearch;
-    return matchesSearch && p.status === statusFilter;
+    if (!matchesSearch) return false;
+    
+    if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+    
+    if (colFilters.display_string && !displayStr.toLowerCase().includes(colFilters.display_string.toLowerCase())) return false;
+    if (colFilters.type !== 'all' && (p.type || 'HTTP').toUpperCase() !== colFilters.type.toUpperCase()) return false;
+    if (colFilters.host && !p.host.toLowerCase().includes(colFilters.host.toLowerCase())) return false;
+    if (colFilters.port && !String(p.port).includes(colFilters.port)) return false;
+    if (colFilters.country && !(p.country || '').toLowerCase().includes(colFilters.country.toLowerCase())) return false;
+    
+    if (colFilters.status !== 'all') {
+      if (colFilters.status === 'unknown') {
+        if (p.status !== 'unknown' && p.status !== 'checking' && p.status !== null) return false;
+      } else if (p.status !== colFilters.status) {
+        return false;
+      }
+    }
+    
+    return true;
   });
 
   return (
@@ -294,6 +417,16 @@ const ProxyManager = () => {
             <RefreshCw className={checkingAll ? 'spin-icon' : ''} size={16} />
             <span>{checkingAll ? 'Đang check toàn bộ...' : 'Kiểm tra toàn bộ'}</span>
           </button>
+          {selectedProxyIds.length > 0 && (
+            <button 
+              className="btn-danger" 
+              onClick={handleDeleteMultiple}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+            >
+              <Trash2 size={16} />
+              <span>Xóa đã chọn ({selectedProxyIds.length})</span>
+            </button>
+          )}
           <button 
             className="btn-primary" 
             onClick={() => { setShowAddForm(!showAddForm); setShowImportForm(false); }}
@@ -519,6 +652,14 @@ const ProxyManager = () => {
           <table className="proxy-table" style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
               <tr style={{ borderBottom: '2px solid var(--border-color)', paddingBottom: '10px' }}>
+                <th style={{ padding: '12px 10px', width: '40px' }}>
+                  <input 
+                    type="checkbox"
+                    checked={filteredProxies.length > 0 && filteredProxies.every(p => selectedProxyIds.includes(p.id))}
+                    onChange={handleSelectAll}
+                    style={{ cursor: 'pointer', width: '16px', height: '16px' }}
+                  />
+                </th>
                 <th style={{ padding: '12px 10px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>STT</th>
                 <th style={{ padding: '12px 10px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>PROXY DISPLAY STRING</th>
                 <th style={{ padding: '12px 10px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>LOẠI</th>
@@ -529,17 +670,93 @@ const ProxyManager = () => {
                 <th style={{ padding: '12px 10px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700 }}>SPEED PING</th>
                 <th style={{ padding: '12px 10px', color: 'var(--text-secondary)', fontSize: '0.8rem', fontWeight: 700, textAlign: 'right' }}>THAO TÁC</th>
               </tr>
+              <tr style={{ borderBottom: '1px solid var(--border-color)', backgroundColor: 'rgba(0,0,0,0.02)' }}>
+                <th></th>
+                <th></th>
+                <th style={{ padding: '6px 10px' }}>
+                  <input
+                    type="text"
+                    placeholder="Lọc display..."
+                    value={colFilters.display_string}
+                    onChange={(e) => setColFilters(prev => ({ ...prev, display_string: e.target.value }))}
+                    style={{ width: '100%', padding: '4px 8px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                  />
+                </th>
+                <th style={{ padding: '6px 10px' }}>
+                  <select
+                    value={colFilters.type}
+                    onChange={(e) => setColFilters(prev => ({ ...prev, type: e.target.value }))}
+                    style={{ width: '100%', padding: '4px 8px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', cursor: 'pointer' }}
+                  >
+                    <option value="all">Tất cả</option>
+                    <option value="HTTP">HTTP</option>
+                    <option value="Socks5">Socks5</option>
+                    <option value="Socks4">Socks4</option>
+                    <option value="SSH">SSH</option>
+                  </select>
+                </th>
+                <th style={{ padding: '6px 10px' }}>
+                  <input
+                    type="text"
+                    placeholder="Lọc host..."
+                    value={colFilters.host}
+                    onChange={(e) => setColFilters(prev => ({ ...prev, host: e.target.value }))}
+                    style={{ width: '100%', padding: '4px 8px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                  />
+                </th>
+                <th style={{ padding: '6px 10px' }}>
+                  <input
+                    type="text"
+                    placeholder="Lọc port..."
+                    value={colFilters.port}
+                    onChange={(e) => setColFilters(prev => ({ ...prev, port: e.target.value }))}
+                    style={{ width: '100%', padding: '4px 8px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                  />
+                </th>
+                <th style={{ padding: '6px 10px' }}>
+                  <input
+                    type="text"
+                    placeholder="Lọc quốc gia..."
+                    value={colFilters.country}
+                    onChange={(e) => setColFilters(prev => ({ ...prev, country: e.target.value }))}
+                    style={{ width: '100%', padding: '4px 8px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+                  />
+                </th>
+                <th style={{ padding: '6px 10px' }}>
+                  <select
+                    value={colFilters.status}
+                    onChange={(e) => setColFilters(prev => ({ ...prev, status: e.target.value }))}
+                    style={{ width: '100%', padding: '4px 8px', fontSize: '0.75rem', borderRadius: '4px', border: '1px solid var(--border-color)', backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)', cursor: 'pointer' }}
+                  >
+                    <option value="all">Tất cả</option>
+                    <option value="alive">Sống</option>
+                    <option value="dead">Chết</option>
+                    <option value="unknown">Chưa check</option>
+                  </select>
+                </th>
+                <th></th>
+                <th style={{ padding: '6px 10px', textAlign: 'right' }}>
+                  {(colFilters.display_string || colFilters.type !== 'all' || colFilters.host || colFilters.port || colFilters.country || colFilters.status !== 'all') && (
+                    <button
+                      onClick={() => setColFilters({ display_string: '', type: 'all', host: '', port: '', country: '', status: 'all' })}
+                      style={{ fontSize: '0.7rem', padding: '2px 6px', border: 'none', background: 'var(--color-error, #ef4444)', color: 'white', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}
+                    >
+                      Reset lọc
+                    </button>
+                  )}
+                </th>
+              </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  <td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
                     <RefreshCw className="spin-icon" style={{ marginRight: '8px' }} /> Đang tải danh sách proxy...
                   </td>
                 </tr>
               ) : filteredProxies.length === 0 ? (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
+                  <td colSpan="10" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
                     Không tìm thấy proxy nào thỏa mãn điều kiện lọc.
                   </td>
                 </tr>
@@ -574,6 +791,14 @@ const ProxyManager = () => {
 
                   return (
                     <tr key={p.id} style={{ borderBottom: '1px solid var(--border-color)', hover: { backgroundColor: 'var(--bg-primary)' } }}>
+                      <td style={{ padding: '14px 10px', width: '40px' }}>
+                        <input 
+                          type="checkbox"
+                          checked={selectedProxyIds.includes(p.id)}
+                          onChange={() => handleSelectProxy(p.id)}
+                          style={{ cursor: 'pointer', width: '16px', height: '16px' }}
+                        />
+                      </td>
                       <td style={{ padding: '14px 10px', fontSize: '0.85rem' }}>{idx + 1}</td>
                       <td style={{ padding: '14px 10px', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', fontFamily: 'monospace' }}>
                         {p.display_string}
@@ -607,6 +832,15 @@ const ProxyManager = () => {
                             title="Gán Profile sử dụng"
                           >
                             <UserCheck size={14} />
+                          </button>
+                          <button 
+                            type="button" 
+                            className="btn-text-action" 
+                            onClick={() => handleOpenEditModal(p)}
+                            style={{ color: 'var(--text-secondary)', padding: '4px 8px', borderRadius: '4px' }}
+                            title="Sửa Proxy"
+                          >
+                            <Pencil size={14} />
                           </button>
                           <button 
                             type="button" 
@@ -734,6 +968,101 @@ const ProxyManager = () => {
                 Lưu cấu hình
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Modal chỉnh sửa Proxy */}
+      {editingProxy && (
+        <div className="run-modal-backdrop" style={{ zIndex: 1000 }}>
+          <div className="run-modal-container" style={{ maxWidth: '550px', width: '95%' }}>
+            <div className="run-modal-header">
+              <h3>
+                <Pencil size={20} style={{ color: 'var(--color-accent)', marginRight: '8px' }} />
+                <span>Chỉnh sửa Proxy</span>
+              </h3>
+              <button className="run-modal-close-btn" onClick={() => setEditingProxy(null)}>
+                <Check size={18} />
+              </button>
+            </div>
+            
+            <form onSubmit={handleUpdateProxySubmit}>
+              <div className="run-modal-body" style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr 1fr', gap: '12px' }}>
+                  <div className="form-group">
+                    <label>Loại Proxy *</label>
+                    <select
+                      className="form-control"
+                      value={editType}
+                      onChange={(e) => setEditType(e.target.value)}
+                      style={{ height: '38px', padding: '6px 12px', cursor: 'pointer' }}
+                      required
+                    >
+                      <option value="HTTP">HTTP</option>
+                      <option value="Socks5">Socks5</option>
+                      <option value="Socks4">Socks4</option>
+                      <option value="SSH">SSH</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Host/IP *</label>
+                    <input 
+                      type="text" 
+                      className="form-control" 
+                      value={editHost} 
+                      onChange={(e) => setEditHost(e.target.value)} 
+                      required 
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Port *</label>
+                    <input 
+                      type="number" 
+                      className="form-control" 
+                      value={editPort} 
+                      onChange={(e) => setEditPort(e.target.value)} 
+                      required 
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1.5fr 1.5fr', gap: '12px' }}>
+                  <div className="form-group">
+                    <label>Username (Tùy chọn)</label>
+                    <input 
+                      type="text" 
+                      className="form-control" 
+                      value={editUsername} 
+                      onChange={(e) => setEditUsername(e.target.value)} 
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Password (Tùy chọn)</label>
+                    <input 
+                      type="password" 
+                      className="form-control" 
+                      value={editPassword} 
+                      onChange={(e) => setEditPassword(e.target.value)} 
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Quốc gia</label>
+                    <input 
+                      type="text" 
+                      className="form-control" 
+                      value={editCountry} 
+                      onChange={(e) => setEditCountry(e.target.value)} 
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="run-modal-footer" style={{ justifyContent: 'flex-end', gap: '10px', padding: '16px 20px' }}>
+                <button type="button" className="btn-secondary" onClick={() => setEditingProxy(null)}>Hủy bỏ</button>
+                <button type="submit" className="btn-primary" style={{ backgroundColor: 'var(--color-accent)', width: 'auto', padding: '8px 18px' }}>
+                  Cập nhật proxy
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
