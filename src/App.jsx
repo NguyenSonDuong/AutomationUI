@@ -247,6 +247,31 @@ function App() {
     }
   };
 
+  const handleDeleteManyProjects = async (projectIds) => {
+    try {
+      const res = await fetch(`${BASE_URL}/projects/delete-many`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project_ids: projectIds })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setProjects(projects.filter((p) => !projectIds.includes(p.id)));
+        if (activeProject && projectIds.includes(activeProject.id)) {
+          setActiveProject(null);
+          setNodes([]);
+          setEdges([]);
+          setSelectedElement(null);
+        }
+        showNotice(data.message || `Đã xóa ${projectIds.length} dự án!`);
+      } else {
+        showNotice('Xóa hàng loạt thất bại!', 'error');
+      }
+    } catch (e) {
+      showNotice('Lỗi kết nối khi xóa hàng loạt!', 'error');
+    }
+  };
+
   // 2. React Flow Connections & Callbacks
   const onConnect = useCallback((params) => {
     // Tạo một edge mới mặc định
@@ -491,6 +516,7 @@ function App() {
             onSelectProject={handleSelectProject}
             onCreateProject={handleCreateProject}
             onDeleteProject={handleDeleteProject}
+            onDeleteManyProjects={handleDeleteManyProjects}
             onGoToCanvas={() => setActiveTab('canvas')}
           />
         );

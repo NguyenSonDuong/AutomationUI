@@ -1,17 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import { UserCircle, Plus, Trash2, Shield, Globe, Edit2, Check, X } from 'lucide-react';
+import { UserCircle, Plus, Trash2, Shield, Globe, Edit2, Check, X, CheckSquare, Square, Minus } from 'lucide-react';
+import DialogModal from './DialogModal';
 
 const BASE_URL = 'http://localhost:5000/api';
 
 const ProfileManager = () => {
   const [profiles, setProfiles] = useState([]);
   const [proxies, setProxies] = useState([]);
-  const [showForm, setShowForm] = useState(false);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [newProfileName, setNewProfileName] = useState('');
   const [newUA, setNewUA] = useState('');
   const [newProxy, setNewProxy] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [editingProxy, setEditingProxy] = useState(null); // profileId being edited
+  const [editingProxy, setEditingProxy] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     fetchProfiles();
@@ -55,7 +58,7 @@ const ProfileManager = () => {
         setNewProfileName('');
         setNewUA('');
         setNewProxy('');
-        setShowForm(false);
+        setIsDialogOpen(false);
         setErrorMsg('');
       } else {
         const errData = await res.json();
@@ -70,9 +73,38 @@ const ProfileManager = () => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa profile này khỏi cơ sở dữ liệu?')) return;
     try {
       const res = await fetch(`${BASE_URL}/profiles/${id}`, { method: 'DELETE' });
-      if (res.ok) setProfiles(profiles.filter((p) => p.id !== id));
+      if (res.ok) {
+        setProfiles(profiles.filter((p) => p.id !== id));
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }
     } catch (e) {
       console.error('Xóa profile thất bại', e);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0) return;
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa ${selectedIds.size} profile đã chọn?`)) return;
+
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`${BASE_URL}/profiles/delete-many`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile_ids: [...selectedIds] }),
+      });
+      if (res.ok) {
+        setProfiles(profiles.filter((p) => !selectedIds.has(p.id)));
+        setSelectedIds(new Set());
+      }
+    } catch (e) {
+      console.error('Xóa hàng loạt thất bại', e);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -93,11 +125,24 @@ const ProfileManager = () => {
     }
   };
 
-  const getProxyLabel = (proxyId) => {
-    if (!proxyId) return 'Không dùng Proxy';
-    const proxy = proxies.find((p) => p.id === proxyId);
-    return proxy ? `[${proxy.type || 'HTTP'}] ${proxy.host}:${proxy.port} (${proxy.country || '?'})` : 'Proxy không tìm thấy';
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
   };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === profiles.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(profiles.map((p) => p.id)));
+    }
+  };
+
+  const allSelected = profiles.length > 0 && selectedIds.size === profiles.length;
+  const someSelected = selectedIds.size > 0 && selectedIds.size < profiles.length;
 
   return (
     <div className="page-container">
@@ -110,68 +155,38 @@ const ProfileManager = () => {
             <p className="page-subtitle">{profiles.length} Chrome profile đã đăng ký</p>
           </div>
         </div>
-        <button
-          className="btn-primary"
-          style={{ width: 'auto', padding: '10px 20px' }}
-          onClick={() => setShowForm(!showForm)}
-        >
-          <Plus size={16} />
-          <span>{showForm ? 'Hủy' : 'Thêm Profile mới'}</span>
-        </button>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          {selectedIds.size > 0 && (
+            <button
+              className="btn-danger-outline"
+              onClick={handleBulkDelete}
+              disabled={isDeleting}
+            >
+              <Trash2 size={15} />
+              <span>Xóa {selectedIds.size} đã chọn</span>
+            </button>
+          )}
+          <button
+            className="btn-primary"
+            style={{ width: 'auto', padding: '10px 20px' }}
+            onClick={() => setIsDialogOpen(true)}
+          >
+            <Plus size={16} />
+            <span>Thêm Profile mới</span>
+          </button>
+        </div>
       </div>
 
-      {/* Create Form */}
-      {showForm && (
-        <div className="page-form-card">
-          <h4 className="page-form-title">Tạo Chrome Profile Mới</h4>
-          {errorMsg && <div className="form-error-msg">{errorMsg}</div>}
-          <form onSubmit={handleCreateProfile}>
-            <div className="form-row" style={{ flexWrap: 'wrap', gap: '12px' }}>
-              <div className="form-group" style={{ flex: '1 1 180px' }}>
-                <label>Tên Profile *</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="VD: Account Facebook 1"
-                  value={newProfileName}
-                  onChange={(e) => setNewProfileName(e.target.value)}
-                  required
-                  autoFocus
-                />
-              </div>
-              <div className="form-group" style={{ flex: '2 1 280px' }}>
-                <label>User Agent (Tùy chọn)</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Mozilla/5.0 ..."
-                  value={newUA}
-                  onChange={(e) => setNewUA(e.target.value)}
-                />
-              </div>
-              <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>Proxy liên kết (Tùy chọn)</label>
-                <select
-                  className="form-control"
-                  value={newProxy}
-                  onChange={(e) => setNewProxy(e.target.value)}
-                >
-                  <option value="">-- Không dùng Proxy --</option>
-                  {proxies.map((pr) => (
-                    <option key={pr.id} value={pr.id}>
-                      [{pr.type || 'HTTP'}] {pr.host}:{pr.port} ({pr.country || '?'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group" style={{ justifyContent: 'flex-end', paddingTop: '20px', flex: '0 0 auto' }}>
-                <button type="submit" className="btn-primary" style={{ width: 'auto', padding: '9px 20px' }}>
-                  <Check size={15} />
-                  <span>Xác nhận tạo</span>
-                </button>
-              </div>
-            </div>
-          </form>
+      {/* Select All Bar */}
+      {profiles.length > 0 && (
+        <div className="bulk-action-bar">
+          <button className="bulk-select-all-btn" onClick={toggleSelectAll}>
+            {allSelected ? <CheckSquare size={16} /> : someSelected ? <Minus size={16} /> : <Square size={16} />}
+            <span>{allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</span>
+          </button>
+          {selectedIds.size > 0 && (
+            <span className="bulk-selected-count">{selectedIds.size} đã chọn</span>
+          )}
         </div>
       )}
 
@@ -187,11 +202,19 @@ const ProfileManager = () => {
           {profiles.map((prof) => {
             const linkedProxy = proxies.find((p) => p.id === prof.proxy_id);
             const isEditingThisProxy = editingProxy === prof.id;
+            const isChecked = selectedIds.has(prof.id);
 
             return (
-              <div key={prof.id} className="profile-manager-card">
+              <div key={prof.id} className={`profile-manager-card ${isChecked ? 'selected' : ''}`}>
                 {/* Card Header */}
                 <div className="profile-manager-card-header">
+                  <button
+                    className="card-checkbox-btn"
+                    onClick={() => toggleSelect(prof.id)}
+                    title={isChecked ? 'Bỏ chọn' : 'Chọn'}
+                  >
+                    {isChecked ? <CheckSquare size={16} /> : <Square size={16} />}
+                  </button>
                   <div className="profile-manager-avatar">
                     <UserCircle size={28} />
                   </div>
@@ -253,22 +276,18 @@ const ProfileManager = () => {
                       >
                         <Check size={14} />
                       </button>
-                      <button
-                        className="btn-icon-neutral"
-                        title="Hủy"
-                        onClick={() => setEditingProxy(null)}
-                      >
+                      <button className="btn-icon-neutral" title="Hủy" onClick={() => setEditingProxy(null)}>
                         <X size={14} />
                       </button>
                     </div>
                   ) : (
                     <div className="profile-manager-proxy-value">
-                      <span className={`profile-badge ${linkedProxy ? 'badge-proxy' : ''}`}
-                        style={!linkedProxy ? { background: '#f4eae1', color: '#a07050' } : {}}>
+                      <span
+                        className={`profile-badge ${linkedProxy ? 'badge-proxy' : ''}`}
+                        style={!linkedProxy ? { background: '#f4eae1', color: '#a07050' } : {}}
+                      >
                         <Globe size={10} />
-                        {linkedProxy
-                          ? `${linkedProxy.host}:${linkedProxy.port}`
-                          : 'Không dùng Proxy'}
+                        {linkedProxy ? `${linkedProxy.host}:${linkedProxy.port}` : 'Không dùng Proxy'}
                       </span>
                       <button
                         className="btn-icon-neutral"
@@ -285,6 +304,76 @@ const ProfileManager = () => {
           })}
         </div>
       )}
+
+      {/* Dialog tạo Profile mới */}
+      <DialogModal
+        isOpen={isDialogOpen}
+        onClose={() => {
+          setIsDialogOpen(false);
+          setNewProfileName('');
+          setNewUA('');
+          setNewProxy('');
+          setErrorMsg('');
+        }}
+        title="Tạo Chrome Profile Mới"
+        icon={<UserCircle size={18} />}
+        maxWidth="560px"
+      >
+        {errorMsg && <div className="form-error-msg" style={{ marginBottom: '14px' }}>{errorMsg}</div>}
+        <form onSubmit={handleCreateProfile}>
+          <div className="form-group" style={{ marginBottom: '14px' }}>
+            <label>Tên Profile *</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="VD: Account Facebook 1"
+              value={newProfileName}
+              onChange={(e) => setNewProfileName(e.target.value)}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: '14px' }}>
+            <label>User Agent (Tùy chọn)</label>
+            <input
+              type="text"
+              className="form-control"
+              placeholder="Mozilla/5.0 ..."
+              value={newUA}
+              onChange={(e) => setNewUA(e.target.value)}
+            />
+          </div>
+          <div className="form-group" style={{ marginBottom: '20px' }}>
+            <label>Proxy liên kết (Tùy chọn)</label>
+            <select
+              className="form-control"
+              value={newProxy}
+              onChange={(e) => setNewProxy(e.target.value)}
+            >
+              <option value="">-- Không dùng Proxy --</option>
+              {proxies.map((pr) => (
+                <option key={pr.id} value={pr.id}>
+                  [{pr.type || 'HTTP'}] {pr.host}:{pr.port} ({pr.country || '?'})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="dialog-footer">
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: '9px 18px' }}
+              onClick={() => setIsDialogOpen(false)}
+            >
+              Hủy
+            </button>
+            <button type="submit" className="btn-primary" style={{ width: 'auto', padding: '9px 20px' }}>
+              <Check size={15} />
+              <span>Xác nhận tạo</span>
+            </button>
+          </div>
+        </form>
+      </DialogModal>
     </div>
   );
 };

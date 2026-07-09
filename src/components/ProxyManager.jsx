@@ -4,6 +4,7 @@ import {
   Globe, Shield, Trash2, CheckCircle2, XCircle, AlertCircle, 
   RefreshCw, Plus, Upload, Search, Filter, Clipboard, Check, UserCheck, Pencil
 } from 'lucide-react';
+import DialogModal from './DialogModal';
 
 const BASE_URL = 'http://localhost:5000/api';
 
@@ -34,9 +35,9 @@ const ProxyManager = () => {
   const [editPassword, setEditPassword] = useState('');
   const [editCountry, setEditCountry] = useState('');
 
-  // Form states
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [showImportForm, setShowImportForm] = useState(false);
+  // Dialog states
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [showImportDialog, setShowImportDialog] = useState(false);
   
   // Single Proxy Form
   const [proxyType, setProxyType] = useState('HTTP');
@@ -429,7 +430,7 @@ const ProxyManager = () => {
           )}
           <button 
             className="btn-primary" 
-            onClick={() => { setShowAddForm(!showAddForm); setShowImportForm(false); }}
+            onClick={() => setShowAddDialog(true)}
             style={{ backgroundColor: 'var(--color-success)' }}
           >
             <Plus size={16} />
@@ -437,7 +438,7 @@ const ProxyManager = () => {
           </button>
           <button 
             className="btn-primary" 
-            onClick={() => { setShowImportForm(!showImportForm); setShowAddForm(false); }}
+            onClick={() => setShowImportDialog(true)}
             style={{ backgroundColor: 'var(--text-primary)' }}
           >
             <Upload size={16} />
@@ -478,27 +479,23 @@ const ProxyManager = () => {
         ))}
       </div>
 
-      {/* Add Single Proxy Form */}
-      {showAddForm && (
-        <form onSubmit={handleCreateProxy} style={{
-          backgroundColor: '#fff',
-          border: '1px solid var(--border-color)',
-          borderRadius: '12px',
-          padding: '20px',
-          marginBottom: '24px',
-          boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)'
-        }}>
-          <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '16px', color: 'var(--text-primary)' }}>Thêm Proxy Mới</h4>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr 1fr 1.2fr 1.2fr 1.2fr', gap: '12px' }}>
+      {/* Dialog Thêm Proxy Thủ Công */}
+      <DialogModal
+        isOpen={showAddDialog}
+        onClose={() => {
+          setShowAddDialog(false);
+          setHost(''); setPort(8080); setUsername(''); setPassword('');
+          setProxyType('HTTP'); setCountry('Vietnam');
+        }}
+        title="Thêm Proxy Mới"
+        icon={<Globe size={18} />}
+        maxWidth="640px"
+      >
+        <form onSubmit={async (e) => { await handleCreateProxy(e); }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr 1fr', gap: '12px', marginBottom: '12px' }}>
             <div className="form-group">
               <label>Loại Proxy *</label>
-              <select
-                className="form-control"
-                value={proxyType}
-                onChange={(e) => setProxyType(e.target.value)}
-                style={{ height: '38px', padding: '6px 12px', cursor: 'pointer' }}
-                required
-              >
+              <select className="form-control" value={proxyType} onChange={(e) => setProxyType(e.target.value)} style={{ height: '38px', padding: '6px 12px', cursor: 'pointer' }} required>
                 <option value="HTTP">HTTP</option>
                 <option value="Socks5">Socks5</option>
                 <option value="Socks4">Socks4</option>
@@ -507,12 +504,14 @@ const ProxyManager = () => {
             </div>
             <div className="form-group">
               <label>Host/IP *</label>
-              <input type="text" className="form-control" placeholder="127.0.0.1 hoặc proxy.com" value={host} onChange={(e) => setHost(e.target.value)} required />
+              <input type="text" className="form-control" placeholder="127.0.0.1 hoặc proxy.com" value={host} onChange={(e) => setHost(e.target.value)} required autoFocus />
             </div>
             <div className="form-group">
               <label>Port *</label>
               <input type="number" className="form-control" placeholder="8080" value={port} onChange={(e) => setPort(e.target.value)} required />
             </div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', marginBottom: '20px' }}>
             <div className="form-group">
               <label>Username (Tùy chọn)</label>
               <input type="text" className="form-control" placeholder="user" value={username} onChange={(e) => setUsername(e.target.value)} />
@@ -526,87 +525,60 @@ const ProxyManager = () => {
               <input type="text" className="form-control" placeholder="Vietnam" value={country} onChange={(e) => setCountry(e.target.value)} />
             </div>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '16px' }}>
-            <button type="button" className="btn-secondary" onClick={() => setShowAddForm(false)}>Hủy bỏ</button>
-            <button type="submit" className="btn-primary" style={{ backgroundColor: 'var(--color-success)', width: 'auto' }}>
-              Xác nhận thêm
+          <div className="dialog-footer">
+            <button type="button" className="btn-secondary" style={{ padding: '9px 18px' }} onClick={() => setShowAddDialog(false)}>Hủy bỏ</button>
+            <button type="submit" className="btn-primary" style={{ backgroundColor: 'var(--color-success)', width: 'auto', padding: '9px 20px' }}>
+              <Plus size={15} /> Xác nhận thêm
             </button>
           </div>
         </form>
-      )}
+      </DialogModal>
 
-      {/* Import Bulk Proxies Form */}
-      {showImportForm && (
-        <div style={{
-          backgroundColor: '#fff',
-          border: '1px solid var(--border-color)',
-          borderRadius: '12px',
-          padding: '20px',
-          marginBottom: '24px',
-          boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)'
-        }}>
-          <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: '8px', color: 'var(--text-primary)' }}>Nhập danh sách Proxy hàng loạt</h4>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginBottom: '12px', lineHeight: '1.4' }}>
-            Hỗ trợ các dạng: <code>Host:Port</code> hoặc <code>Host:Port:Username:Password</code>.<br />
-            Để phân loại, hãy viết thêm giao thức ở trước, ví dụ: <code>socks5://host:port</code>, <code>socks4://host:port</code>, <code>ssh://host:port</code> (Mặc định là HTTP).
-          </p>
-
-          {importResult && (
-            <div style={{
-              backgroundColor: 'var(--color-accent-light)',
-              border: '1px solid var(--color-accent)',
-              borderRadius: '8px',
-              padding: '12px 16px',
-              fontSize: '0.85rem',
-              marginBottom: '16px',
-              color: 'var(--color-accent-hover)'
-            }}>
-              {importResult.message}
+      {/* Dialog Nhập Proxy Hàng Loạt */}
+      <DialogModal
+        isOpen={showImportDialog}
+        onClose={() => { setShowImportDialog(false); setBulkText(''); setImportResult(null); }}
+        title="Nhập danh sách Proxy hàng loạt"
+        icon={<Upload size={18} />}
+        maxWidth="600px"
+      >
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.82rem', marginBottom: '14px', lineHeight: '1.5' }}>
+          Hỗ trợ: <code>Host:Port</code> hoặc <code>Host:Port:Username:Password</code>.<br />
+          Giao thức: <code>socks5://</code>, <code>socks4://</code>, <code>ssh://</code> (Mặc định: HTTP).
+        </p>
+        {importResult && (
+          <div style={{ backgroundColor: 'var(--color-accent-light)', border: '1px solid var(--color-accent)', borderRadius: '8px', padding: '10px 14px', fontSize: '0.85rem', marginBottom: '14px', color: 'var(--color-accent-hover)' }}>
+            {importResult.message}
+          </div>
+        )}
+        <form onSubmit={handleImportProxies}>
+          <div className="form-group" style={{ marginBottom: '16px' }}>
+            <textarea
+              className="form-control"
+              rows="7"
+              placeholder={"Ví dụ:\n192.168.1.100:8080\nproxy.domain.com:3128:user1:pass123"}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              style={{ fontFamily: 'monospace', fontSize: '0.85rem', padding: '12px' }}
+              required
+            />
+          </div>
+          <div className="dialog-footer" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <input type="file" accept=".txt,.csv" ref={fileInputRef} onChange={handleFileUpload} style={{ display: 'none' }} />
+              <button type="button" className="btn-secondary" onClick={() => fileInputRef.current.click()} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 16px' }}>
+                <Upload size={14} /> <span>Chọn tệp .txt</span>
+              </button>
             </div>
-          )}
-
-          <form onSubmit={handleImportProxies}>
-            <div className="form-group">
-              <textarea 
-                className="form-control" 
-                rows="6" 
-                placeholder="Ví dụ:&#13;192.168.1.100:8080&#13;proxy.domain.com:3128:user1:pass123" 
-                value={bulkText}
-                onChange={(e) => setBulkText(e.target.value)}
-                style={{ fontFamily: 'monospace', fontSize: '0.85rem', padding: '12px' }}
-                required
-              />
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button type="button" className="btn-secondary" style={{ padding: '9px 18px' }} onClick={() => setShowImportDialog(false)}>Hủy bỏ</button>
+              <button type="submit" className="btn-primary" style={{ width: 'auto', padding: '9px 20px' }}>
+                <Upload size={15} /> Bắt đầu Nhập
+              </button>
             </div>
-            
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <input 
-                  type="file" 
-                  accept=".txt,.csv" 
-                  ref={fileInputRef} 
-                  onChange={handleFileUpload} 
-                  style={{ display: 'none' }} 
-                />
-                <button 
-                  type="button" 
-                  className="btn-secondary" 
-                  onClick={() => fileInputRef.current.click()}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <Upload size={14} />
-                  <span>Chọn tệp văn bản (.txt)</span>
-                </button>
-              </div>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button type="button" className="btn-secondary" onClick={() => setShowImportForm(false)}>Hủy bỏ</button>
-                <button type="submit" className="btn-primary" style={{ width: 'auto' }}>
-                  Bắt đầu Nhập dữ liệu
-                </button>
-              </div>
-            </div>
-          </form>
-        </div>
-      )}
+          </div>
+        </form>
+      </DialogModal>
 
       {/* Main Table Panel */}
       <div style={{
