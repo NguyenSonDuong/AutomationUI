@@ -9,10 +9,12 @@ import ReactFlow, {
   MarkerType
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { Save, AlertCircle, Play } from 'lucide-react';
+import { Save, AlertCircle, Play, ChevronDown } from 'lucide-react';
 import { io } from 'socket.io-client';
 
-import ProjectSidebar from './components/ProjectSidebar';
+import Navigator from './components/Navigator';
+import ProjectManager from './components/ProjectManager';
+import ProfileManager from './components/ProfileManager';
 import Toolbox from './components/Toolbox';
 import NodeDetailsSidebar from './components/NodeDetailsSidebar';
 import ActionNode from './components/ActionNode';
@@ -62,7 +64,7 @@ function App() {
   const [selectedElement, setSelectedElement] = useState(null);
   const [notification, setNotification] = useState(null);
 
-  const [activeTab, setActiveTab] = useState('canvas');
+  const [activeTab, setActiveTab] = useState('projects');
   const [isRunModalOpen, setIsRunModalOpen] = useState(false);
   const [activeRuns, setActiveRuns] = useState([]);
   const [watchedLogId, setWatchedLogId] = useState(null);
@@ -204,6 +206,11 @@ function App() {
   };
 
   const handleSelectProject = (projectId) => {
+    loadProjectDetail(projectId);
+  };
+
+  // Chọn project và chuyển sang Canvas
+  const handleSelectProjectAndGoCanvas = (projectId) => {
     loadProjectDetail(projectId);
     setActiveTab('canvas');
   };
@@ -473,108 +480,142 @@ function App() {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  return (
-    <div className="app-container">
-      <ProjectSidebar
-        projects={projects}
-        activeProject={activeProject}
-        onSelectProject={handleSelectProject}
-        onCreateProject={handleCreateProject}
-        onDeleteProject={handleDeleteProject}
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-      />
-
-      {activeTab === 'canvas' ? (
-        <div className="canvas-area">
-          <div className="canvas-header">
-            <div className="canvas-title-area">
-              <h3>{activeProject ? activeProject.name : 'Vui lòng chọn một Dự án'}</h3>
+  // Render nội dung theo tab được chọn
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'projects':
+        return (
+          <ProjectManager
+            projects={projects}
+            activeProject={activeProject}
+            onSelectProject={handleSelectProject}
+            onCreateProject={handleCreateProject}
+            onDeleteProject={handleDeleteProject}
+            onGoToCanvas={() => setActiveTab('canvas')}
+          />
+        );
+      case 'profiles':
+        return <ProfileManager />;
+      case 'proxy':
+        return <ProxyManager />;
+      case 'canvas':
+      default:
+        return (
+          <div className="canvas-area">
+            <div className="canvas-header">
+              <div className="canvas-title-area">
+                {/* Combobox chọn Project nhanh */}
+                <div className="canvas-project-selector">
+                  <select
+                    className="canvas-project-select"
+                    value={activeProject ? activeProject.id : ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val) handleSelectProject(parseInt(val));
+                    }}
+                  >
+                    <option value="">— Chọn dự án —</option>
+                    {projects.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={14} className="canvas-project-select-icon" />
+                </div>
+                {activeProject && (
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    {activeProject.description || 'Không có mô tả'}
+                  </span>
+                )}
+              </div>
               {activeProject && (
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-                  {activeProject.description || 'Không có mô tả'}
-                </span>
+                <div className="canvas-actions">
+                  {/* Thanh chọn luồng theo dõi */}
+                  {activeRuns.length > 0 && (
+                    <div className="watch-thread-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '10px' }}>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--text-secondary)' }}>Xem luồng:</span>
+                      <select
+                        className="form-control"
+                        style={{ width: 'auto', padding: '6px 12px', fontSize: '0.8rem', height: 'auto', cursor: 'pointer' }}
+                        value={watchedLogId || ''}
+                        onChange={(e) => setWatchedLogId(parseInt(e.target.value) || null)}
+                      >
+                        {activeRuns.map((run, idx) => {
+                          const titleText = run.title || run.target_url || '';
+                          const displayName = titleText.includes("Profile:") 
+                            ? titleText.split("Profile:")[1].replace(")", "").trim() 
+                            : `Log ${run.id}`;
+                          return (
+                            <option key={run.id} value={run.id}>
+                              Luồng {idx + 1} ({displayName})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  )}
+                  <button className="btn-primary" onClick={() => setIsRunModalOpen(true)} style={{ backgroundColor: 'var(--color-success)' }}>
+                    <Play size={16} />
+                    <span>Chạy thử nghiệm</span>
+                  </button>
+                  <button className="btn-primary" onClick={handleSaveFlow}>
+                    <Save size={16} />
+                    <span>Lưu sơ đồ</span>
+                  </button>
+                </div>
               )}
             </div>
-            {activeProject && (
-              <div className="canvas-actions">
-                {/* Thanh chọn luồng theo dõi */}
-                {activeRuns.length > 0 && (
-                  <div className="watch-thread-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '10px' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 'bold', color: 'var(--text-secondary)' }}>Xem luồng:</span>
-                    <select
-                      className="form-control"
-                      style={{ width: 'auto', padding: '6px 12px', fontSize: '0.8rem', height: 'auto', cursor: 'pointer' }}
-                      value={watchedLogId || ''}
-                      onChange={(e) => setWatchedLogId(parseInt(e.target.value) || null)}
-                    >
-                      {activeRuns.map((run, idx) => {
-                        const titleText = run.title || run.target_url || '';
-                        const displayName = titleText.includes("Profile:") 
-                          ? titleText.split("Profile:")[1].replace(")", "").trim() 
-                          : `Log ${run.id}`;
-                        return (
-                          <option key={run.id} value={run.id}>
-                            Luồng {idx + 1} ({displayName})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-                )}
-                <button className="btn-primary" onClick={() => setIsRunModalOpen(true)} style={{ backgroundColor: 'var(--color-success)' }}>
-                  <Play size={16} />
-                  <span>Chạy thử nghiệm</span>
-                </button>
-                <button className="btn-primary" onClick={handleSaveFlow}>
-                  <Save size={16} />
-                  <span>Lưu sơ đồ</span>
-                </button>
+
+            {activeProject ? (
+              <>
+                <Toolbox />
+
+                <div className="react-flow-wrapper" style={{ flex: 1, width: '100%', height: '100%' }} ref={reactFlowWrapper}>
+                  <ReactFlow
+                    nodes={nodes}
+                    edges={edges}
+                    onNodesChange={onNodesChange}
+                    onEdgesChange={onEdgesChange}
+                    onConnect={onConnect}
+                    onInit={setReactFlowInstance}
+                    onDrop={onDrop}
+                    onDragOver={onDragOver}
+                    onNodeClick={onElementClick}
+                    onEdgeClick={onElementClick}
+                    onPaneClick={onPaneClick}
+                    nodeTypes={nodeTypes}
+                    fitView
+                  >
+                    <Controls />
+                    <Background color="#e5d5c5" gap={16} size={1} />
+                    <MiniMap 
+                      nodeStrokeColor={() => 'var(--border-color)'}
+                      nodeColor={() => 'var(--bg-secondary)'}
+                      style={{ backgroundColor: 'var(--bg-card)' }}
+                    />
+                  </ReactFlow>
+                </div>
+              </>
+            ) : (
+              <div className="empty-placeholder">
+                <AlertCircle size={48} style={{ color: 'var(--color-accent)' }} />
+                <h4>Chọn hoặc tạo một Dự án</h4>
+                <p>Sử dụng combobox phía trên để chọn nhanh dự án, hoặc vào trang <strong>Quản lý Project</strong> để tạo mới.</p>
               </div>
             )}
           </div>
+        );
+    }
+  };
 
-          {activeProject ? (
-            <>
-              <Toolbox />
+  return (
+    <div className="app-container">
+      <Navigator activeTab={activeTab} onSelectTab={setActiveTab} />
 
-              <div className="react-flow-wrapper" style={{ flex: 1, width: '100%', height: '100%' }} ref={reactFlowWrapper}>
-                <ReactFlow
-                  nodes={nodes}
-                  edges={edges}
-                  onNodesChange={onNodesChange}
-                  onEdgesChange={onEdgesChange}
-                  onConnect={onConnect}
-                  onInit={setReactFlowInstance}
-                  onDrop={onDrop}
-                  onDragOver={onDragOver}
-                  onNodeClick={onElementClick}
-                  onEdgeClick={onElementClick}
-                  onPaneClick={onPaneClick}
-                  nodeTypes={nodeTypes}
-                  fitView
-                >
-                  <Controls />
-                  <Background color="#e5d5c5" gap={16} size={1} />
-                  <MiniMap 
-                    nodeStrokeColor={() => 'var(--border-color)'}
-                    nodeColor={() => 'var(--bg-secondary)'}
-                    style={{ backgroundColor: 'var(--bg-card)' }}
-                  />
-                </ReactFlow>
-              </div>
-            </>
-          ) : (
-            <div className="empty-placeholder">
-              <AlertCircle size={48} style={{ color: 'var(--color-accent)' }} />
-              <h4>Chọn hoặc tạo một Dự án</h4>
-              <p>Vui lòng lựa chọn một dự án có sẵn ở thanh bên trái hoặc điền thông tin để tạo dự án mới, sau đó bạn sẽ có thể kéo thả thiết kế kịch bản tự động hóa trực quan.</p>
-            </div>
-          )}
-        </div>
-      ) : (
-        <ProxyManager />
-      )}
+      <div className="content-area">
+        {renderContent()}
+      </div>
 
       <NodeDetailsSidebar
         selectedElement={selectedElement}
